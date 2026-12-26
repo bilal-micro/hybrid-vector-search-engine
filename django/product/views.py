@@ -1,11 +1,50 @@
-from rest_framework.views import APIView
-from rest_framework.response import Response
+import csv
+import logging
+from pathlib import Path
+
+from django.conf import settings
+from django.db.models import Q
 from rest_framework import status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from product.servicess.engine import Engine
+
 from .models import Product
 from .serializers import ProductSerializer
-from product.servicess.engine import Engine
-from django.db.models import Q
-import csv
+
+logger = logging.getLogger(__name__)
+
+
+def _parse_positive_int(raw: str | None, default: int, name: str) -> tuple[int | None, Response | None]:
+    if raw is None or raw == "":
+        return default, None
+    try:
+        value = int(raw)
+    except ValueError:
+        return None, Response(
+            {"detail": f"Invalid integer value for '{name}'."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if value < 1:
+        return None, Response(
+            {"detail": f"Parameter '{name}' must be >= 1."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    return value, None
+
+
+def _parse_float_param(raw: str | None, name: str) -> tuple[float | None, Response | None]:
+    if raw is None or raw == "":
+        return None, None
+    try:
+        return float(raw), None
+    except ValueError:
+        return None, Response(
+            {"detail": f"Invalid numeric value for '{name}'."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
 
 class ProductListCreateAPIView(APIView):
     def get(self, request):
@@ -19,6 +58,7 @@ class ProductListCreateAPIView(APIView):
             serializer.save()
             return Response({'data': serializer.data}, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
 
 class ProductDetailAPIView(APIView):
     def get_object(self, pk):
@@ -51,65 +91,102 @@ class ProductDetailAPIView(APIView):
         product.delete()
         return Response({'detail': 'Product deleted'}, status=status.HTTP_204_NO_CONTENT)
 
+
 class HelpMeToSearch(APIView):
     def get(self, request):
-        keywords = request.GET.get('keyword', None)
-        k_number = int(request.GET.get('k', 5))
-        min_price = request.GET.get('min_price', None)
-        max_price = request.GET.get('max_price', None)
-
-        if keywords is None:
+        keywords = request.GET.get('keyword')
+        if not keywords or not keywords.strip():
             return Response({'data': []})
 
-        id_list = Engine.search_product(keywords, k_number)
-        products = Product.objects.filter(id__in=id_list)
+        k_number, err = _parse_positive_int(request.GET.get('k'), 5, 'k')
+        if err:
+            return err
 
-        # Apply price filters if provided
-        if min_price is not None:
-            products = products.filter(price__gte=float(min_price))
-        if max_price is not None:
-            products = products.filter(price__lte=float(max_price))
+        min_price, err = _parse_float_param(request.GET.get('min_price'), 'min_price')
+        if err:
+            return err
 
-        serializer = ProductSerializer(products, many=True)
+        max_price, err = _parse_float_param(request.GET.get('max_price'), 'max_price')
+        if err:
+            return err
+
+        # Single transactional pgvector query combines cosine ranking with price filters.
+        ranked_products = Engine.search_queryset(
+            keywords.strip(),
+            k=k_number,
+            min_price=min_price,
+            max_price=max_price,
+        )
+        if not ranked_products:
+            return Response({'data': []})
+
+        serializer = ProductSerializer(ranked_products, many=True)
         return Response({'data': serializer.data})
-    
+
+
 class NormalSearch(APIView):
-    def get(self , request):
-        keywords = request.GET.get('keyword' , None)
-        k_number = request.GET.get('k' , 0)
-        min_price = request.GET.get('min_price' , None)
-        max_price = request.GET.get('max_price' , None)
+    def get(self, request):
+        keywords = request.GET.get('keyword')
+        if not keywords or not keywords.strip():
+            return Response({'data': []})
 
-        filters = Q(title__icontains=keywords) | Q(category__icontains=keywords) | Q(brand__icontains=keywords)
+        k_number, err = _parse_positive_int(request.GET.get('k'), 5, 'k')
+        if err:
+            return err
 
+        min_price, err = _parse_float_param(request.GET.get('min_price'), 'min_price')
+        if err:
+            return err
+
+        max_price, err = _parse_float_param(request.GET.get('max_price'), 'max_price')
+        if err:
+            return err
+
+        term = keywords.strip()
+        filters = Q(title__icontains=term) | Q(category__icontains=term) | Q(brand__icontains=term)
         if min_price is not None:
             filters &= Q(price__gte=min_price)
         if max_price is not None:
             filters &= Q(price__lte=max_price)
 
-        ps = Product.objects.filter(filters)[:int(k_number)]
-
-        serializer = ProductSerializer(ps , many=True)
+        products = Product.objects.filter(filters)[:k_number]
+        serializer = ProductSerializer(products, many=True)
         return Response({'data': serializer.data})
-    
+
+
 class LoadDB(APIView):
-    def get(self , request):
-        if Product.objects.count() == 0:
-            with open("products_20k_mixed.csv", "r", encoding="utf-8") as f:
-                reader = csv.reader(f)
-                next(reader)  # Skip header
-                for row in reader:
-                    if row:
-                        # pid = row[0]
-                        name = row[1]
-                        category = row[2]
-                        brand = row[3]
-                        price = row[4]
-                        Product.objects.create(
-                            title = name,
-                            category = category,
-                            brand = brand,
-                            price = price
-                        )
-                        print(name , category , brand , price)
-        return Response({'data': 'Database loaded successfully'})
+    def get(self, request):
+        if Product.objects.exists():
+            return Response({'data': 'Database already populated'})
+
+        csv_path = Path(getattr(settings, 'PRODUCTS_CSV_PATH', 'products_20k_mixed.csv'))
+        if not csv_path.exists():
+            return Response(
+                {'detail': f'Seed CSV not found at {csv_path.name}'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        batch: list[Product] = []
+        with csv_path.open('r', encoding='utf-8') as f:
+            reader = csv.reader(f)
+            next(reader, None)  # Skip header
+            for row in reader:
+                if len(row) < 5:
+                    continue
+                try:
+                    price = float(row[4])
+                except ValueError:
+                    price = 0.0
+                batch.append(
+                    Product(
+                        title=row[1][:100],
+                        category=row[2][:100],
+                        brand=row[3][:100],
+                        price=price,
+                    )
+                )
+
+        # bulk_create avoids firing N synchronous embedding signals during seed.
+        Product.objects.bulk_create(batch, batch_size=1000)
+        logger.info("Loaded %d products from %s", len(batch), csv_path)
+        return Response({'data': 'Database loaded successfully', 'loaded': len(batch)})

@@ -1,1 +1,23 @@
+# Environment & secrets
+.env
+django/.env
+*.env.local
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Vector & temporary artifacts
 product_vectors copy.txt
+*.faiss
+
+# Node / IDE / OS
+node_modules/
+.vscode/
+.idea/
+.DS_Store
+*.log

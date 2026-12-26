@@ -1,30 +1,31 @@
-#!/bin/bash
+#!/usr/bin/env bash
+set -euo pipefail
 
-# Wait for PostgreSQL
-echo "⏳ Waiting for Postgres..."
-while ! nc -z $DJANGO_DB_HOST 5432; do
-  sleep 1
-done
-echo "✅ Postgres is up"
+DB_HOST="${DJANGO_DB_HOST:-db}"
+DB_PORT="${DJANGO_DB_PORT:-5432}"
 
-# Run migrations
-echo "🔁 Running migrations..."
-python manage.py migrate
+echo "Waiting for PostgreSQL at ${DB_HOST}:${DB_PORT}..."
+python - <<PY
+import os, socket, time
 
-# (Optional) Collect static files
-# echo "📦 Collecting static files..."
-# python manage.py collectstatic --noinput
+host = os.environ.get("DJANGO_DB_HOST", "db")
+port = int(os.environ.get("DJANGO_DB_PORT", "5432"))
+deadline = time.time() + 60
 
-# Run the Django server in the background
-echo "🚀 Starting Django server..."
-python manage.py runserver 0.0.0.0:8000 &
+while True:
+    try:
+        with socket.create_connection((host, port), timeout=2):
+            break
+    except OSError:
+        if time.time() >= deadline:
+            raise SystemExit(f"Timed out waiting for PostgreSQL at {host}:{port}")
+        time.sleep(1)
+PY
+echo "PostgreSQL is ready."
 
-# Give the server a moment to start (optional)
-sleep 5
+if [ "${RUN_MIGRATIONS:-0}" = "1" ]; then
+  echo "Applying database migrations..."
+  python manage.py migrate --noinput
+fi
 
-# Run your custom script
-# echo "📥 Running database_loader.py..."
-# python database_loader.py
-
-# Keep container alive
-wait
+exec "$@"

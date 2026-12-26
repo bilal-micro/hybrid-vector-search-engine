@@ -7,3 +7,4 @@ class ProductAdmin(admin.ModelAdmin):
     search_fields = ('title', 'category', 'brand')
     list_filter = ('category', 'brand', 'created_at')
     ordering = ('-created_at',)
+    exclude = ('embedding',)

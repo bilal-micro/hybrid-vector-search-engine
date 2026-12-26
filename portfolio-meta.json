@@ -1,0 +1,49 @@
+{
+  "slug": "searchengine-nlp",
+  "title": "SearchEngine-NLP — Bilingual Semantic Product Search",
+  "tagline": "Cross-lingual EN/AR dense retrieval microservice pairing intfloat/multilingual-e5-small embeddings with PostgreSQL relational filtering.",
+  "role": "Backend Architect & Fullstack Engineer",
+  "positioning": "Architecture-first Python/Django microservice designed to solve bilingual e-commerce recall gaps while remaining transparent about single-process vector trade-offs and scaling paths.",
+  "problem": "Keyword search (SQL ILIKE / icontains) fails on bilingual English/Arabic catalogs due to cross-lingual vocabulary gaps (e.g., 'smart phone' missing 'هاتف ذكي') and phrasing mismatches, while pure vector stores struggle to apply live structured filters like min_price and max_price without re-indexing mutable pricing.",
+  "solution": "Built a standalone Django REST Framework service loading intfloat/multilingual-e5-small (384-dim) into a thread-safe in-memory NumPy matrix backed by PostgreSQL 15 and wired Redis 7/Celery 5. Semantic queries over-fetch the top 2k candidates by cosine similarity, apply exact relational price filters in PostgreSQL, and restore similarity rank order. Includes a side-by-side SQL icontains endpoint for reproducible recall comparison.",
+  "architectureHighlights": [
+    "Hybrid retrieve-and-filter pipeline: top min(2*k, N) cosine similarity candidates over-fetched to absorb downstream PostgreSQL price-filter attrition, then re-sorted via rank_map[product_id].",
+    "Multilingual bi-encoder (intfloat/multilingual-e5-small) mapping English and Arabic catalogs into a shared 384-dim vector space with zero translation middleware.",
+    "Non-blocking startup via guarded daemon thread in ProductConfig.ready(), preventing cold-start hangs on bind while skipping warmup for migrate/check/test/celery commands.",
+    "Thread-safe RLock snapshots over in-memory NumPy matrix plus atomic .tmp file replacements for crash-safe vector persistence.",
+    "Transactional post_save/post_delete vector sync using transaction.on_commit; explicitly documents why Redis/Celery .delay() remains standby until vectors move from web process RAM to FAISS or pgvector.",
+    "One-command 4-service Docker Compose stack (web, db, redis, celery) with healthchecks, persistent HuggingFace model cache volume, and zero committed secrets."
+  ],
+  "techStack": [
+    "Python 3.11",
+    "Django 5.2",
+    "Django REST Framework 3.16",
+    "SentenceTransformers (multilingual-e5-small)",
+    "NumPy & scikit-learn",
+    "PostgreSQL 15",
+    "Redis 7 & Celery 5.5",
+    "FAISS (installed upgrade path)",
+    "Docker & Docker Compose",
+    "React + TypeScript + Tailwind CSS (interactive simulator)"
+  ],
+  "metricsOrImpact": [
+    "30,000 synthetic bilingual EN/AR catalog rows in django/products_20k_mixed.csv (1.7 MB).",
+    "10,553 precomputed 384-dimensional embeddings (10,000 EN + 553 AR, ~37 MB) in django/product_vectors.txt.",
+    "4 containerized services (web:8000, db:5432, redis:6379, celery) orchestrated via a single docker compose up --build command.",
+    "Side-by-side semantic (/api/help-me-to-serach) vs. lexical (/api/normal-search) endpoints with strict 400 validation and graceful [] cold-start fallback.",
+    "4 validated Excalidraw v2 architecture & flow diagrams plus an embeddable React/SVG simulator."
+  ],
+  "artifacts": {
+    "readme": "README.md",
+    "contextPack": "docs/PROJECT_CONTEXT.md",
+    "excalidrawFlows": "docs/flows/README.md",
+    "animatedSimulationSvg": "showcase/architecture-simulation.svg",
+    "interactiveSimulator": "showcase/ArchitectureSimulator.tsx",
+    "envTemplate": ".env.example"
+  },
+  "futureRoadmap": [
+    "Migrate flat product_vectors.txt to FAISS or pgvector and re-enable Celery .delay() distributed indexing.",
+    "Re-embed catalog using E5 'passage:' and 'query:' prompt prefixes with title + category + brand fields.",
+    "Add /api/semantic-search/ route alias, rename product/servicess/ to services/, add DRF pagination, auth/throttling, /api/health/, and automated test suite."
+  ]
+}

@@ -1,0 +1,10 @@
+# Excalidraw v2 Architecture & Flow Suite
+
+Open any `.excalidraw` file using **[excalidraw.com](https://excalidraw.com)** (File → Open) or the **Excalidraw** VS Code extension.
+
+| Diagram | Purpose | Verified Source Files & Symbols |
+|---|---|---|
+| [`01_system_architecture.excalidraw`](01_system_architecture.excalidraw) | Container topology, ports, volumes, active in-process engine path, and standby Redis/Celery stack. | `docker-compose.yaml`, `django/core/celery.py::app`, `django/product/views.py`, `django/product/servicess/engine.py::Engine`, `django/product/signals.py`, `django/product/tasks.py`, `django/product/apps.py::ProductConfig` |
+| [`02_semantic_vs_lexical_search_flow.excalidraw`](02_semantic_vs_lexical_search_flow.excalidraw) | Side-by-side request lifecycle for `HelpMeToSearch` (384-dim cosine similarity, `2k` over-fetch, Postgres filter, `rank_map` sort) vs. `NormalSearch` (SQL `icontains`). | `django/product/urls.py`, `django/product/views.py::{HelpMeToSearch,NormalSearch,_parse_positive_int,_parse_float_param}`, `django/product/servicess/engine.py::Engine.search_product`, `django/product/serializers.py::ProductSerializer` |
+| [`03_product_mutation_and_vector_sync.excalidraw`](03_product_mutation_and_vector_sync.excalidraw) | `POST` / `PUT` / `DELETE` write flow through `transaction.on_commit` signals, comparing active in-process RAM+disk sync against the standby Celery worker path. | `django/product/views.py::{ProductListCreateAPIView,ProductDetailAPIView}`, `django/product/signals.py::{handle_product_save,handle_product_delete}`, `django/product/tasks.py::{add_product,remove_product}`, `django/product/servicess/engine.py::Engine.{add_new_product,remove_product}` |
+| [`04_docker_and_startup_lifecycle.excalidraw`](04_docker_and_startup_lifecycle.excalidraw) | `docker compose up --build` sequence with `db`/`redis` healthchecks, `entrypoint.sh` TCP wait & migration gate, and guarded daemon warmup thread. | `docker-compose.yaml`, `django/Dockerfile`, `django/entrypoint.sh`, `django/core/settings.py`, `django/product/apps.py::ProductConfig.ready`, `django/product/tasks.py::setup_engine` |
