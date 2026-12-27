@@ -14,12 +14,11 @@
 4. **Docker stack / migrations / tests / catalog seed / `pgvector` backfill — NOT executed**
    - Per explicit user follow-up ("dont run test or any of it make it like hyposis if it work or not"), Docker build, migrations, `manage.py test product`, `/api/load-db`, and `sync_vectors` were not run.
    - Hypothesis only: `docker compose up -d --build` → `showmigrations product` shows `0001_initial` and `0002_product_embedding` applied; `manage.py test product` passes; `/api/load-db` returns `loaded=30000`; `sync_vectors --rebuild --missing-only --batch-size 64` updates 30,000 rows (RAM-permitting) and DB check prints `total=30000 with_emb=30000 missing=0`; `/api/help-me-to-serach?keyword=apple+books&k=5` returns non-empty JSON `data` with no `embedding` field. First run also downloads ~470 MB model into `hf_cache`; blank-text skip warnings may leave `missing > 0`.
-5. **Public repo hygiene**
-   - Untracked `Plans/` from Git (`git rm -r --cached Plans/`, added `Plans/` to `.gitignore`); local planning files remain on disk. Note: previously committed `Plans/` content still exists in older rewritten history.
+5. **Public repo hygiene — `Plans/` kept tracked**
+   - Reverted the temporary `Plans/` untracking per user follow-up: `Plans/` stays tracked in Git and `.gitignore` has no `Plans/` ignore entry. Local planning files are restored to the committed tree.
 
 ### Changes made
 - **Modified:** `docs/context/03_audit_and_scaling_roadmap.md`, `EXECUTION_SUMMARY.md`, `.gitignore`
-- **Untracked (kept locally):** `Plans/`
 
 ### Verification executed
 - Rewritten-history scan: 97 blobs checked, 0 occurrences of old password or old `SECRET_KEY`; no `django/.env`, `__pycache__`, or `.pyc` paths remain; `git fsck --full` exit 0.
@@ -29,7 +28,7 @@
 ### Needs Review
 - Owner decision #1 (external password reuse/rotation) remains unanswered; confirm/rotate before deployment.
 - Run the hypothetical Docker/backfill steps above in your own terminal when ready (use `--batch-size 64` on this 15 GB RAM host).
-- Decide whether older `Plans/` content in rewritten history should also be scrubbed (not done).
+- Planning docs stay tracked in the public repo per owner preference (no `Plans/` scrub).
 
 ## Earlier Session — DB Password Rotation Audit & Deployment-Ready Backfill (2026-12-27)
 
