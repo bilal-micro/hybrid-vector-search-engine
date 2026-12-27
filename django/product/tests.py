@@ -29,6 +29,37 @@ class _FakeRow:
         return list(self._values)
 
 
+class _FakeQuerySet:
+    def __init__(self, rows):
+        self._rows = list(rows)
+
+    def order_by(self, *fields):
+        return self
+
+    def filter(self, **kwargs):
+        rows = list(self._rows)
+        for key, value in kwargs.items():
+            if key == "embedding__isnull" and value:
+                rows = [r for r in rows if getattr(r, "embedding", None) is None]
+            elif key == "pk__gt":
+                rows = [r for r in rows if r.pk > value]
+            else:
+                raise AssertionError(f"Unexpected filter argument: {key}")
+        return _FakeQuerySet(rows)
+
+    def __getitem__(self, item):
+        return _FakeQuerySet(self._rows[item])
+
+    def __iter__(self):
+        return iter(self._rows)
+
+    def __len__(self):
+        return len(self._rows)
+
+    def __bool__(self):
+        return bool(self._rows)
+
+
 class EnginePgvectorTests(SimpleTestCase):
     def tearDown(self):
         Engine.model = None
@@ -103,6 +134,67 @@ class EnginePgvectorTests(SimpleTestCase):
         qs.order_by.assert_called_once_with("distance")
 
     @override_settings(EMBEDDING_DIMENSIONS=3)
+    def test_train_all_uses_keyset_pagination_across_batches(self):
+        products = [
+            SimpleNamespace(pk=i, title=f"Item {i}", category="Cat", brand="Brand", embedding=None)
+            for i in range(1, 6)
+        ]
+        recorded_batches = []
+
+        def fake_flush(batch):
+            recorded_batches.append([p.pk for p in batch])
+            return len(batch)
+
+        with patch("product.models.Product.objects.all", return_value=_FakeQuerySet(products)):
+            with patch.object(Engine, "load_model", return_value=object()):
+                with patch.object(Engine, "_flush_embedding_batch", side_effect=fake_flush) as mock_flush:
+                    total = Engine.train_all(batch_size=2)
+
+        self.assertEqual(total, 5)
+        self.assertEqual(recorded_batches, [[1, 2], [3, 4], [5]])
+        self.assertEqual(mock_flush.call_count, 3)
+
+    @override_settings(EMBEDDING_DIMENSIONS=3)
+    def test_train_all_missing_only_skips_existing_embeddings(self):
+        products = [
+            SimpleNamespace(pk=i, title=f"Item {i}", category="Cat", brand="Brand", embedding=None)
+            for i in range(1, 6)
+        ]
+        products[1].embedding = [0.1, 0.2, 0.3]
+        products[3].embedding = [0.1, 0.2, 0.3]
+        recorded_batches = []
+
+        def fake_flush(batch):
+            recorded_batches.append([p.pk for p in batch])
+            return len(batch)
+
+        with patch("product.models.Product.objects.all", return_value=_FakeQuerySet(products)):
+            with patch.object(Engine, "load_model", return_value=object()):
+                with patch.object(Engine, "_flush_embedding_batch", side_effect=fake_flush):
+                    total = Engine.train_all(batch_size=2, missing_only=True)
+
+        self.assertEqual(total, 3)
+        self.assertEqual(recorded_batches, [[1, 3], [5]])
+
+    @override_settings(EMBEDDING_DIMENSIONS=3)
+    def test_flush_embedding_batch_skips_blank_texts(self):
+        products = [
+            SimpleNamespace(pk=1, title="  ", category="", brand=""),
+            SimpleNamespace(pk=2, title="Laptop", category="Tech", brand="Dell"),
+        ]
+        fake_model = MagicMock()
+        fake_model.encode.return_value = _FakeArray([_FakeRow([0.1, 0.2, 0.3])])
+        Engine.model = fake_model
+
+        with patch("product.models.Product.objects.bulk_update") as mock_bulk:
+            count = Engine._flush_embedding_batch(products)
+
+        self.assertEqual(count, 1)
+        self.assertIsNone(getattr(products[0], "embedding", None))
+        self.assertEqual(products[1].embedding, [0.1, 0.2, 0.3])
+        mock_bulk.assert_called_once_with([products[1]], ["embedding"], batch_size=1)
+
+    @override_settings(EMBEDDING_DIMENSIONS=3)
     def test_import_vectors_file_updates_matching_rows_and_skips_bad_lines(self):
         content = "\n".join([
             "10,Item A,0.1 0.2 0.3",
@@ -128,6 +220,24 @@ class EnginePgvectorTests(SimpleTestCase):
             mock_bulk.assert_called_once_with([existing], ["embedding"], batch_size=1)
         finally:
             tmp_path.unlink(missing_ok=True)
+
+
+class AppConfigTests(SimpleTestCase):
+    def test_sync_vectors_command_skips_engine_warmup(self):
+        from product.apps import _SKIP_COMMANDS
+
+        self.assertIn("sync_vectors", _SKIP_COMMANDS)
+
+    @override_settings(ENABLE_ENGINE_WARMUP=True)
+    def test_ready_does_not_start_warmup_for_sync_vectors(self):
+        from product.apps import ProductConfig
+
+        config = ProductConfig("product", __import__("product"))
+        with patch("product.apps.threading.Thread") as mock_thread:
+            with patch("product.apps.sys.argv", ["manage.py", "sync_vectors", "--rebuild"]):
+                config.ready()
+
+        mock_thread.assert_not_called()
 
 
 class SignalAndTaskTests(SimpleTestCase):

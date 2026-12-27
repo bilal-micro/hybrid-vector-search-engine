@@ -11,12 +11,13 @@
 | **View Safety** | `k=0` triggered `argsort()[-0:]` bug; invalid numeric params returned `500`; `HelpMeToSearch` lost cosine rank order after SQL `filter(id__in=...)`; `NormalSearch` crashed on missing `keyword`; `LoadDB` printed 30,000 lines and triggered 30,000 synchronous embeddings. | Added `_parse_positive_int` & `_parse_float_param` (`400` responses); re-sorted by `rank_map` and sliced `[:k]`; guarded empty `keyword`; switched `LoadDB` to `bulk_create(batch_size=1000)` using `settings.PRODUCTS_CSV_PATH`. |
 | **Signal & Warmup Safety** | Signals fired before transaction commit and used `print()`. `apps.py` launched warmup thread even during `migrate`/`check`/`celery`/autoreloader parent process. | Wrapped signal handlers in `transaction.on_commit(...)` with `logger.exception`; guarded `ProductConfig.ready()` with CLI/reloader checks and `daemon=True`. |
 
-> **Security Follow-up:** Because `django/.env` existed in earlier Git commits (`93fbd01..c73cafa`), rotate that password anywhere it was reused outside local development.
+> **Security Follow-up (audited 2026-12-27):** `django/.env` still exists in earlier Git history (`93fbd01`, `aaa6a03`, deleted in `2391103`) on `origin/main`. It is absent from `HEAD`; a local untracked `.env` with fresh random `DJANGO_SECRET_KEY`/`DJANGO_DB_PASSWORD` is generated for deployment (never commit it). The repository owner must confirm whether the old password was reused on any external service and rotate it there (`ALTER ROLE ... WITH PASSWORD ...`) before carrying that credential forward. History purge via `git filter-repo` + force-push remains optional and requires explicit approval.
 
 ## Completed Refactor Milestones
 
 1. **Vector Store Migration (`pgvector`) — Completed:** Added `Product.embedding = VectorField(dimensions=384, null=True, blank=True)` with `HnswIndex` (`vector_cosine_ops`), switched `docker-compose.yaml` `db` to `pgvector/pgvector:pg15`, removed all in-memory vector arrays from `Engine`, excluded `embedding` from `ProductSerializer` & `ProductAdmin`, moved `HelpMeToSearch` to a single SQL `CosineDistance` + price filter query, and added `python manage.py sync_vectors`.
 2. **Async Celery Indexing — Completed:** Enabled `add_product.delay(product_id)` on `transaction.on_commit` (gated by `ENABLE_ASYNC_VECTOR_SYNC=1`), prevented recursive signals via `QuerySet.update(embedding=...)` + `update_fields` filtering, added `autoretry_for`/`max_retries=3`, and relied on atomic PostgreSQL deletes for `post_delete`.
+3. **Backfill Path Hardening — Completed:** `Engine.train_all` now uses keyset pagination (`pk__gt`, `batch_size >= 1` clamp) and skips blank-text rows; `_SKIP_COMMANDS` includes `sync_vectors` so the ~470 MB model is not double-loaded. `sync_vectors --rebuild --missing-only --batch-size 256` is the deployment-ready backfill after `GET /api/load-db` (which uses `bulk_create`, bypassing `post_save` and leaving `embedding = NULL`). Backfill execution is deferred to deploy time.
 
 ## Remaining Breaking Refactor Backlog (Not Silently Changed)
 
@@ -24,4 +25,4 @@
 2. **API Route & Package Renames:** Add `/api/semantic-search/` alias alongside `/api/help-me-to-serach` (deprecate typo in v2); rename `product/servicess/` -> `product/services/`.
 3. **Model Migration `0003`:** Change `Product.created_at` to `auto_now_add=True`, add `updated_at = DateTimeField(auto_now=True)`, and fix `brand` `verbose_name` (`'العلامة التجارية'`).
 4. **Production Hardening:** Replace `GET /api/load-db` with a `seed_products` management command, add DRF pagination to `GET /api/products/`, add JWT/API-key auth + throttling, add `/api/health/` readiness probe, and configure Gunicorn in Docker production override.
-5. **Git Hygiene:** Move legacy `product_vectors.txt` out of Git / to object storage and rotate previously committed DB credentials if reused outside local Docker.
+5. **Git Hygiene:** Move legacy `product_vectors.txt` out of Git / to object storage (do not use `--from-file` on a fresh DB; legacy PKs are misaligned). The committed-credential audit is done; owner still confirms and rotates any externally reused DB password.

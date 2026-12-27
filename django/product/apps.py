@@ -17,6 +17,7 @@ _SKIP_COMMANDS = {
     "showmigrations",
     "dumpdata",
     "loaddata",
+    "sync_vectors",
 }
 
 

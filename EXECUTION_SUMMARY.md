@@ -1,6 +1,48 @@
 # Execution Summary — Hybrid Vector Search Engine
 
-## Latest Session — Move Vector Store Out of Process RAM (`pgvector` + Async Celery Sync)
+## Latest Session — DB Password Rotation Audit & Deployment-Ready Backfill (2026-12-27)
+
+### What was done
+Prepared the repository for future deployment without booting the Docker stack or seeding the catalog:
+
+1. **Credential audit & local secret hygiene**
+   - Confirmed the old `DJANGO_DB_PASSWORD` is absent from tracked files in `HEAD`; it remains only in published history (`93fbd01`, `aaa6a03`, deleted in `2391103`).
+   - Created a local, gitignored `.env` with freshly generated random `DJANGO_SECRET_KEY` and `DJANGO_DB_PASSWORD` (values never printed or committed).
+   - Documented that the owner must confirm whether the old password was reused on any external service and rotate it there before deployment; Git-history purge via `git filter-repo` remains optional and requires explicit approval.
+
+2. **Backfill path hardening**
+   - `django/product/apps.py`: added `"sync_vectors"` to `_SKIP_COMMANDS` so `manage.py sync_vectors` never spawns the background warmup thread/model load.
+   - `django/product/servicess/engine.py`: `Engine.train_all` now uses keyset pagination (`pk__gt=last_pk`, `order_by("pk")[:batch_size]`, `batch_size = max(1, int(batch_size))`); `_flush_embedding_batch` skips blank-text products with a warning.
+   - `django/product/tests.py`: added tests for keyset pagination across batches, `missing_only=True`, blank-text skipping, and `sync_vectors` warmup skip.
+
+3. **pgvector docs & architecture diagrams refresh**
+   - Updated `docs/context/01_architecture_and_engine.md`, `02_api_and_data_contracts.md`, `03_audit_and_scaling_roadmap.md`, `docs/PROJECT_CONTEXT.md`, `docs/flows/README.md`, and all 4 `docs/flows/*.excalidraw` diagrams from RAM-based vector wording to `pgvector` + active async Celery.
+   - Created `Plans/Logic/2026-12-27_12_24_TODO_PLAN.md` (session `978e785d-e503-461f-bbab-7cdae7d218d8`).
+
+### Changes made
+- **Modified:** `django/product/apps.py`, `django/product/servicess/engine.py`, `django/product/tests.py`, `docs/context/01_architecture_and_engine.md`, `docs/context/02_api_and_data_contracts.md`, `docs/context/03_audit_and_scaling_roadmap.md`, `docs/PROJECT_CONTEXT.md`, `docs/flows/README.md`, `docs/flows/01_system_architecture.excalidraw`, `docs/flows/02_semantic_vs_lexical_search_flow.excalidraw`, `docs/flows/03_product_mutation_and_vector_sync.excalidraw`, `docs/flows/04_docker_and_startup_lifecycle.excalidraw`, `EXECUTION_SUMMARY.md`
+- **Created:** `Plans/Logic/2026-12-27_12_24_TODO_PLAN.md` (plus local gitignored `.env`)
+
+### Verification executed
+- `python3 -m py_compile` passed on all edited Python files.
+- `docker compose config --quiet` passed.
+- All 4 `.excalidraw` files validated as well-formed JSON.
+- `_SKIP_COMMANDS` contains `sync_vectors` (verified by import).
+- All edited Python modules remain well under 600 lines (engine 286, tests 315, apps 48).
+- Django backend tests were not executed locally (`pgvector`, `djangorestframework`, `sentence_transformers` are not installed in the host Python); run them in Docker at deploy time.
+
+### Deployment handoff (deferred by request — not executed)
+1. Confirm externally reused old DB password is rotated; keep `.env` untracked on the server.
+2. `docker compose up -d --build`
+3. `docker compose exec web python manage.py test product`
+4. `curl -sf http://localhost:8000/api/load-db` (seeds 30,000 rows with `embedding = NULL`)
+5. `docker compose exec -e ENABLE_ENGINE_WARMUP=0 web python manage.py sync_vectors --rebuild --missing-only --batch-size 256`
+6. Verify `total=30000 with_emb=30000 missing=0`.
+
+### Needs Review
+- Owner confirmation of external DB-password reuse / rotation; optional Git history rewrite decision.
+
+## Previous Session — Move Vector Store Out of Process RAM (`pgvector` + Async Celery Sync)
 
 ### What was done
 Moved vector storage completely out of process RAM (`Engine.vectors_np` / `Engine.products_vector` / flat `product_vectors.txt`) into **PostgreSQL + `pgvector`**, enabling safe horizontal web scaling and active asynchronous Celery embedding sync:

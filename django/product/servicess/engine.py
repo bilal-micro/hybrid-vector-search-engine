@@ -133,20 +133,22 @@ class Engine:
             logger.warning("train_all aborted: embedding model could not be loaded.")
             return 0
 
-        qs = Product.objects.all().order_by("pk")
+        batch_size = max(1, int(batch_size))
+        base_qs = Product.objects.all()
         if missing_only:
-            qs = qs.filter(embedding__isnull=True)
+            base_qs = base_qs.filter(embedding__isnull=True)
 
         total_updated = 0
-        batch: list = []
+        last_pk = None
 
-        for product in qs.iterator(chunk_size=batch_size):
-            batch.append(product)
-            if len(batch) >= batch_size:
-                total_updated += Engine._flush_embedding_batch(batch)
-                batch.clear()
-
-        if batch:
+        while True:
+            batch_qs = base_qs.order_by("pk")
+            if last_pk is not None:
+                batch_qs = batch_qs.filter(pk__gt=last_pk)
+            batch = list(batch_qs[:batch_size])
+            if not batch:
+                break
+            last_pk = batch[-1].pk
             total_updated += Engine._flush_embedding_batch(batch)
 
         logger.info("Persisted %d product embeddings into pgvector.", total_updated)
@@ -156,18 +158,28 @@ class Engine:
     def _flush_embedding_batch(products: list) -> int:
         from product.models import Product
 
-        texts = [Engine.build_product_text(p) for p in products]
+        to_encode = []
+        texts = []
+        for product in products:
+            text = Engine.build_product_text(product)
+            if not text:
+                logger.warning("Skipping embedding for product %s: empty text.", product.pk)
+                continue
+            to_encode.append(product)
+            texts.append(text)
+
+        if not to_encode:
+            return 0
+
         vectors = Engine.encode_texts(texts, allow_lazy_load=True)
-        if len(vectors) != len(products):
+        if len(vectors) != len(to_encode):
             raise RuntimeError("Encoded vector count did not match product batch size.")
 
-        to_update = []
-        for product, vector in zip(products, vectors):
+        for product, vector in zip(to_encode, vectors):
             product.embedding = vector
-            to_update.append(product)
 
-        Product.objects.bulk_update(to_update, ["embedding"], batch_size=len(to_update))
-        return len(to_update)
+        Product.objects.bulk_update(to_encode, ["embedding"], batch_size=len(to_encode))
+        return len(to_encode)
 
     @staticmethod
     def import_vectors_file(
