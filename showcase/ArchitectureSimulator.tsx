@@ -637,7 +637,7 @@ export default function ArchitectureSimulator() {
           <div className="flex items-center gap-2">
             <span className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-500" />
             <h2 className="text-lg font-semibold tracking-tight sm:text-xl">
-              SearchEngine-NLP — Live Architecture Simulator
+              Hybrid Vector Search Engine — Live Architecture Simulator
             </h2>
           </div>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
@@ -746,7 +746,7 @@ export default function ArchitectureSimulator() {
             viewBox="0 0 880 330"
             className="h-auto w-full min-w-[640px]"
             role="img"
-            aria-label="SearchEngine-NLP Architecture Diagram"
+            aria-label="Hybrid Vector Search Engine Architecture Diagram"
           >
             <defs>
               <marker

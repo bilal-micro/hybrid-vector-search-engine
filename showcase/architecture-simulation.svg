@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 500" width="960" height="500" role="img" aria-label="SearchEngine-NLP Live Architecture Simulation">
-  <title>SearchEngine-NLP — Live Architecture Simulation</title>
-  <desc>Animated architecture trace showing bilingual semantic search, lexical vs semantic comparison, and transactional product mutation vector sync in SearchEngine-NLP.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 500" width="960" height="500" role="img" aria-label="Hybrid Vector Search Engine Live Architecture Simulation">
+  <title>Hybrid Vector Search Engine — Live Architecture Simulation</title>
+  <desc>Animated architecture trace showing bilingual semantic search, lexical vs semantic comparison, and transactional product mutation vector sync in Hybrid Vector Search Engine.</desc>
 
   <defs>
     <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -51,8 +51,8 @@
   <circle cx="42" cy="36" r="5" fill="#10b981">
     <animate attributeName="opacity" values="1;0.35;1" dur="1.8s" repeatCount="indefinite"/>
   </circle>
-  <text x="56" y="41" fill="#f8fafc" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="16" font-weight="700">
-    SearchEngine-NLP — Live Architecture Simulation
+  <text x="56" y="41" fill="#f8fafc" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="15" font-weight="700">
+    Hybrid Vector Search Engine — Live Architecture Simulation
   </text>
   <text x="56" y="60" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">
     Django 5.2 + DRF • intfloat/multilingual-e5-small (384d) • PostgreSQL 15 • Redis/Celery (standby)
