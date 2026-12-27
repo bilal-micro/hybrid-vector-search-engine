@@ -21,3 +21,6 @@ node_modules/
 .idea/
 .DS_Store
 *.log
+
+# Planning docs kept local only (public repo hygiene)
+Plans/
