@@ -1,4 +1,4 @@
-# SearchEngine-NLP — Bilingual Semantic Product Search Engine (EN / AR)
+# Hybrid Vector Search Engine — Bilingual Semantic Product Search Engine (EN / AR)
 
 A standalone **Django REST Framework + SentenceTransformers** search service that pairs **384-dimensional multilingual dense retrieval** (`intfloat/multilingual-e5-small`) with **PostgreSQL relational filtering**, alongside a side-by-side SQL `icontains` lexical search endpoint for benchmarking recall differences across **English and Arabic** e-commerce catalogs.
 
@@ -9,7 +9,7 @@ A standalone **Django REST Framework + SentenceTransformers** search service tha
 > - LLM/engineer context pack: [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md)
 > - Portfolio metadata: [`portfolio-meta.json`](portfolio-meta.json)
 
-![SearchEngine-NLP Live Architecture Simulation](showcase/architecture-simulation.svg)
+![Hybrid Vector Search Engine Live Architecture Simulation](showcase/architecture-simulation.svg)
 
 ---
 

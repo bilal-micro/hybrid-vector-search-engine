@@ -1,4 +1,4 @@
-# Execution Summary — SearchEngine-NLP
+# Execution Summary — Hybrid Vector Search Engine
 
 ## Latest Session — Move Vector Store Out of Process RAM (`pgvector` + Async Celery Sync)
 

@@ -1,10 +1,10 @@
-# Project Context Pack — SearchEngine-NLP
+# Project Context Pack — Hybrid Vector Search Engine
 
-**Last Verified:** 2026-12-26 (git `main` @ `c73cafa` + Phase 1 hygiene updates)  
-**Repository:** `/home/belal/SearchEngine-NLP`
+**Last Verified:** 2026-12-27 (git `main` @ `ea8c27f` + rename to Hybrid Vector Search Engine)  
+**Repository:** `/home/belal/SearchEngine-NLP-Orch`
 
 ## 1. Executive Overview
-`SearchEngine-NLP` is a standalone bilingual (**English & Arabic**) semantic product search backend built with **Django 5.2.1**, **Django REST Framework 3.16.0**, **PostgreSQL 15**, **Redis 7**, **Celery 5.5.2**, and **SentenceTransformers (`intfloat/multilingual-e5-small`)**. It exposes both dense-vector semantic search (`/api/help-me-to-serach`) and SQL `icontains` lexical search (`/api/normal-search`) against the same `Product` catalog.
+`Hybrid Vector Search Engine` is a standalone bilingual (**English & Arabic**) semantic product search backend built with **Django 5.2.1**, **Django REST Framework 3.16.0**, **PostgreSQL 15**, **Redis 7**, **Celery 5.5.2**, and **SentenceTransformers (`intfloat/multilingual-e5-small`)**. It exposes both dense-vector semantic search (`/api/help-me-to-serach`) and SQL `icontains` lexical search (`/api/normal-search`) against the same `Product` catalog.
 
 ## 2. Tech Stack & Runtime Topology
 | Service | Image / Runtime | Port | Role |
@@ -16,7 +16,7 @@
 
 ## 3. Repository & Module Map
 ```text
-SearchEngine-NLP/
+hybrid-vector-search-engine/
 ├── docker-compose.yaml                      # 4-service stack with healthchecks & hf_cache volume
 ├── .env.example                             # Documented runtime configuration (no committed secrets)
 ├── DatabaseBuilder/

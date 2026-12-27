@@ -1,6 +1,6 @@
 {
-  "slug": "searchengine-nlp",
-  "title": "SearchEngine-NLP — Bilingual Semantic Product Search",
+  "slug": "hybrid-vector-search-engine",
+  "title": "Hybrid Vector Search Engine — Bilingual Semantic Product Search",
   "tagline": "Cross-lingual EN/AR dense retrieval microservice pairing intfloat/multilingual-e5-small embeddings with PostgreSQL relational filtering.",
   "role": "Backend Architect & Fullstack Engineer",
   "positioning": "Architecture-first Python/Django microservice designed to solve bilingual e-commerce recall gaps while remaining transparent about single-process vector trade-offs and scaling paths.",
